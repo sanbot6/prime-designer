@@ -8,3 +8,5 @@ Prime Theatres back-office tools on Cloudflare Workers, behind Cloudflare Access
 - `worker.js` + `engine.js` — Worker (Access check, D1 sync, server margin check)
 
 Every push to `main` deploys via Cloudflare Workers Builds (`npx wrangler deploy`). Keep this repo private: it contains dealer costs.
+
+Deploys: push to main → Cloudflare Workers Builds. Preview URLs and preview builds are off.
