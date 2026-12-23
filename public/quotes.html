@@ -1034,8 +1034,8 @@ async function sendEmail(kind){
 
 // ---------------------------------------------------------------- quotes list
 function ptLowFloor(){ return Number(S.staffMinMargin)||25; }
-function ptLowBanner(c){ if(ROLE==='staff'||!c||!(c.final>0)||!(c.cost>0)) return ''; const f=ptLowFloor(); if(c.margin>f) return ''; const at=p=>money(Math.ceil(c.cost/(1-p/100)*1.1/10)*10); return `<div style="background:#a1261b;color:#fff;padding:9px 11px;border-radius:6px;margin:6px 0;font-size:13px">⚠ <b>Low margin: ${c.margin.toFixed(1)}%</b> (alert at ${f}% or below) — profit ${money(c.profit)} on ${money(c.final)}. Price needed for 25%: <b>${at(25)}</b> · 30%: <b>${at(30)}</b> inc GST.</div>`; }
-function ptListMargin(q){ if(ROLE==='staff') return ''; try{ const c=compute(q); if(!(c.final>0)) return ''; const low=c.margin<=ptLowFloor(); return `<div class="sub" style="${low?'color:#c0392b;font-weight:700':''}">${low?'⚠ ':''}margin ${c.margin.toFixed(1)}%</div>`; }catch(e){ return ''; } }
+function ptLowBanner(c){ if(ROLE==='staff'||!c||!(c.final>0)||!(c.cost>0)) return ''; const f=ptLowFloor(); if(c.margin>f) return ''; const at=p=>money(Math.ceil(c.cost/(1-p/100)*1.1/10)*10); return `<div class="owner-only" style="background:#a1261b;color:#fff;padding:9px 11px;border-radius:6px;margin:6px 0;font-size:13px">⚠ <b>Low margin: ${c.margin.toFixed(1)}%</b> (alert at ${f}% or below) — profit ${money(c.profit)} on ${money(c.final)}. Price needed for 25%: <b>${at(25)}</b> · 30%: <b>${at(30)}</b> inc GST.</div>`; }
+function ptListMargin(q){ if(ROLE==='staff') return ''; try{ const c=compute(q); if(!(c.final>0)) return ''; const low=c.margin<=ptLowFloor(); return `<div class="sub owner-only" style="${low?'color:#c0392b;font-weight:700':''}">${low?'⚠ ':''}margin ${c.margin.toFixed(1)}%</div>`; }catch(e){ return ''; } }
 function renderQuoteList(){
   const s=($('qSearch').value||'').toLowerCase();
   const grp=q=>(q.invoice||['Invoiced','Paid'].includes(q.status))?'inv':q.status==='Lost'?'lost':'q', G=window.QLTAB||'q', nG={q:0,inv:0,lost:0}; QUOTES.forEach(q=>nG[grp(q)]++); nG.appr=QUOTES.filter(q=>q.approval&&q.approval.state==='pending').length;
