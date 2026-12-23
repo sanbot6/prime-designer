@@ -247,17 +247,17 @@ function installBreakdown(q,ch){
   if(!t){ t=T[T.length-1]; extra=ch-t[0]; }
   const tl=extra?`${t[0]}+${extra} ch`:`${t[0]}-ch`;
   const M2=q.instModel===2&&S.mat, qa=q.install||{}, full=t[3]+extra*I.extra[2], metres=M2?Math.max(20,full-(extra?0:Math.max(0,t[0]-ch))*I.extra[2]):full, awg12=M2&&qa.awg===12;
-  const LM=M2?(qa.labMode||''):'', LK=LM==='pre'?0.6:LM==='fit'?0.4:1, LC=(LM&&S.mat&&S.mat.labCost)?(S.mat.labCost.find(x=>ch<=x[0])||S.mat.labCost[S.mat.labCost.length-1]):null, TV=(M2&&qa.travel)?(LM==='both'?2:1):0;
+  const LM=M2?(qa.labMode||''):'', LK=LM==='pre'?0.6:LM==='fit'?0.4:1, LC=(LM&&S.mat&&S.mat.labCost)?(S.mat.labCost.find(x=>ch<=x[0])||S.mat.labCost[S.mat.labCost.length-1]):null, TV=(M2&&qa.travel&&LM!=='none')?(LM==='both'?2:1):0;
   const cab14=(t[2]+extra*I.extra[1])*(M2?metres/full:1);
-  const lines=[{n:`Installation labour${LM==='pre'?' — pre-wire only':LM==='fit'?' — fit-off only':''} (${tl})`,cost:LC?Number(LM==='pre'?LC[1]:LM==='fit'?LC[2]:LC[1]+LC[2])||0:Math.round((t[1]+extra*I.extra[0])*LK*100)/100}]; if(TV) lines.push({n:`Travel over 50 km × ${TV} visit${TV>1?'s':''}`,cost:(Number((S.mat.travel||[0,150])[1])||0)*TV}); const wire=!(M2&&(qa.awg===0||ch===0||LM==='fit')); if(wire) lines.push({n:`${awg12?'12':'14'} AWG speaker cable ~${metres} m (${tl})`,cost:awg12?metres*S.mat.c12[2]:cab14});   // awg 0 = site already pre-wired, no speaker cable
+  const lines=LM==='none'?[]:[{n:`Installation labour${LM==='pre'?' — pre-wire only':LM==='fit'?' — fit-off only':''} (${tl})`,cost:LC?Number(LM==='pre'?LC[1]:LM==='fit'?LC[2]:LC[1]+LC[2])||0:Math.round((t[1]+extra*I.extra[0])*LK*100)/100}]; if(TV) lines.push({n:`Travel over 50 km × ${TV} visit${TV>1?'s':''}`,cost:(Number((S.mat.travel||[0,150])[1])||0)*TV}); const wire=!(M2&&(qa.awg===0||ch===0||LM==='fit'||LM==='none')); if(wire) lines.push({n:`${awg12?'12':'14'} AWG speaker cable ~${metres} m (${tl})`,cost:awg12?metres*S.mat.c12[2]:cab14});   // awg 0 = site already pre-wired, no speaker cable
   const qi=q.install||{}, h=I.hdmi[qi.hdmi??0], m=I.mounts[qi.mount??0];
   if(h&&qi.hdmi!==-1) lines.push({n:h[0],cost:h[1]});
   if(m&&qi.mount!==-1) lines.push({n:m[0],cost:m[1]});
-  const subs=(M2&&LM==='fit')?0:(((q.slots.sub&&q.slots.sub.id)||M2)?slotsFor(q.cfg).filter(s=>s.role==='sub').reduce((a,s)=>a+(LM?Math.max(slotN(q,s),Number(s.n)||0):slotN(q,s)),0):0);
+  const subs=(M2&&(LM==='fit'||LM==='none'))?0:(((q.slots.sub&&q.slots.sub.id)||M2)?slotsFor(q.cfg).filter(s=>s.role==='sub').reduce((a,s)=>a+(LM?Math.max(slotN(q,s),Number(s.n)||0):slotN(q,s)),0):0);
   if(subs) lines.push({n:`Subwoofer cable × ${subs}`,cost:I.sub*subs});
   if(I.fire&&I.fire[1]&&!M2) lines.push({n:I.fire[0],cost:I.fire[1]});   // itemised quotes cost the media player in compute()
   const L2=(LM&&S.mat.labour2)?(S.mat.labour2.find(x=>ch<=x[0])||S.mat.labour2[S.mat.labour2.length-1]):null;
-  const lab=M2?(L2?Number(L2[LM==='pre'?1:LM==='fit'?2:3])||0:(S.mat.labour.find(x=>ch<=x[0])||S.mat.labour[S.mat.labour.length-1])[1]):0;
+  const lab=LM==='none'?0:M2?(L2?Number(L2[LM==='pre'?1:LM==='fit'?2:3])||0:(S.mat.labour.find(x=>ch<=x[0])||S.mat.labour[S.mat.labour.length-1])[1]):0;
   return {lines,cost:Math.round(lines.reduce((a,l)=>a+l.cost,0)*100)/100,sell:installAuto(ch),tier:tl,metres,subs,labour:lab,wire,labMode:LM,ch,trav:TV};
 }
 function installAuto(ch){ const t=S.installTiers.find(t=>ch<=t[0])||S.installTiers[S.installTiers.length-1]; return t[1]; }
@@ -350,7 +350,7 @@ function compute(q){
     if(IB.trav){ const tv=MT.travel||[165,150], pr=Math.round(Number(tv[0])*IB.trav*100)/100; matSum+=pr; add({key:'mat',desc:`Travel — site over 50 km (${IB.trav} visit${IB.trav>1?'s':''})`,opts:[],qty:IB.trav,pre:pr,price:pr,disc:0}); }
     const lab=qi.auto?IB.labour:Number(qi.price||0), iD=Number(qi.disc)||0, labNet=Math.round(lab*(1-iD/100)*100)/100, CL=MT.cal[qi.cal||0]||MT.cal[0], calK=Number(CL[2])||0;
     out.install=labNet+matSum; out.instBreak=IB; out.prodCost=out.cost; out.instCost=IB.cost+calK+accK; out.cost+=IB.cost+calK+accK;
-    add({key:'install',desc:IB.labMode==='pre'?'Installation — pre-wire only (speaker position plan included)':IB.labMode==='fit'?'Installation — fit-off (mount, terminate, test)':'Installation — pre-wire & fit-off',bullets:(qi.notes||'').split('\n').map(s=>s.trim()).filter(Boolean),opts:[],qty:1,pre:lab,price:labNet,disc:iD});
+    if(IB.labMode!=='none') add({key:'install',desc:IB.labMode==='pre'?'Installation — pre-wire only (speaker position plan included)':IB.labMode==='fit'?'Installation — fit-off (mount, terminate, test)':'Installation — pre-wire & fit-off',bullets:(qi.notes||'').split('\n').map(s=>s.trim()).filter(Boolean),opts:[],qty:1,pre:lab,price:labNet,disc:iD});
     if(Number(CL[1])>0) add({key:'cal',desc:CL[0],opts:[],qty:1,pre:Number(CL[1]),price:Number(CL[1])});
   }
   // totals
@@ -463,7 +463,7 @@ function renderEditor(){
       <div><label>Streaming / media player</label><select id="instMedia">${opts([['-1','None']].concat((S.mat.media||[]).map((m,i)=>[String(i),m[0]+' — '+money(m[1])])),String(q.install.media==null?0:q.install.media))}</select></div>
       <div><label style="display:flex;gap:6px;align-items:center;margin-top:18px"><input type="checkbox" id="instMediaFree"${(q.install.mediaFree==null?(q.install.media==null||+q.install.media===0):q.install.mediaFree)?' checked':''}${(q.install.media!=null&&+q.install.media<0)?' disabled':''}> Give media player as a free bonus</label></div>
       <div><label>Calibration</label><select id="instCal">${opts(S.mat.cal.map((c,i)=>[String(i),c[0]+(Number(c[1])?` — ${money(Number(c[1]))}`:'')]),String(q.install.cal||0))}</select></div>
-      <div><label>Labour type</label><select id="instLab">${opts([['','Pre-wire + fit-off (old rates)'],['both','Pre-wire + fit-off'],['pre','Pre-wire only'],['fit','Fit-off only (already pre-wired)']].filter(o=>o[0]||!q.install.labMode),String(q.install.labMode||''))}</select></div>
+      <div><label>Labour type</label><select id="instLab">${opts([['','Pre-wire + fit-off (old rates)'],['both','Pre-wire + fit-off'],['pre','Pre-wire only'],['fit','Fit-off only (already pre-wired)'],['none','No installation (product only)']].filter(o=>o[0]||!q.install.labMode),String(q.install.labMode||''))}</select></div>
       <div><label style="display:flex;gap:6px;align-items:center;margin-top:18px"><input type="checkbox" id="instTravel"${q.install.travel?' checked':''}> Site over 50 km — travel ${money(Number((S.mat.travel||[165])[0]))} per visit</label></div>
       <div><label style="display:flex;gap:6px;align-items:center;margin-top:18px"><input type="checkbox" id="instRj45"${q.install.rj45?' checked':''}> ${esc((S.mat.rj45||['Cat6 backup cable'])[0])}, ${money(Number((S.mat.rj45||[0,0])[1]))}</label></div>
       <div style="grid-column:1/-1"><label>Extra installation items (your own)</label>${(q.install.custom||[]).map((x,i)=>`<div style="display:flex;gap:6px;margin-bottom:4px"><input data-ci="${i}|name" value="${esc(x.name||'')}" placeholder="Item, e.g. extra wall plate" style="flex:3"><input data-ci="${i}|qty" type="number" min="1" step="1" value="${Number(x.qty)||1}" style="width:70px" title="Qty"><input data-ci="${i}|price" type="number" step="0.01" value="${Number(x.price)||0}" style="width:110px" title="Price each inc GST"><input class="owner-only" data-ci="${i}|cost" type="number" step="0.01" value="${Number(x.cost)||0}" style="width:110px" title="My cost each ex GST"><button class="btn sm danger" data-cidel="${i}">✕</button></div>`).join('')}<button class="btn sm sec" id="ciAdd">＋ Add installation item</button> <span class="muted">item · qty · price each inc GST<span class="owner-only"> · my cost each ex GST</span></span></div>
@@ -557,7 +557,7 @@ function bindEditor(){
     document.querySelectorAll('[data-cidel]').forEach(b=>b.onclick=()=>{ (Q.install.custom||[]).splice(+b.dataset.cidel,1); renderEditor(); renderSummary(); });
     { const ca=$('ciAdd'); if(ca) ca.onclick=()=>{ (Q.install.custom=Q.install.custom||[]).push({name:'',qty:1,price:0,cost:0}); renderEditor(); renderSummary(); }; }
     const tvl=$('instTravel'); if(tvl) tvl.onchange=e=>{ Q.install.travel=e.target.checked; renderSummary(); };
-    const lm2=$('instLab'); if(lm2) lm2.onchange=e=>{ Q.install.labMode=e.target.value; Q.install.auto=true; renderEditor(); renderSummary(); };
+    const lm2=$('instLab'); if(lm2) lm2.onchange=e=>{ Q.install.labMode=e.target.value; Q.install.auto=true; if(e.target.value==='none'){ Q.install.brush=0; Q.install.rj45=false; Q.install.hdmi=-1; Q.install.mount=-1; Q.install.media=-1; Q.install.travel=false; Q.install.cal=0; } renderEditor(); renderSummary(); };
     const mf=$('instMediaFree'); if(mf) mf.onchange=e=>{ Q.install.mediaFree=e.target.checked; renderSummary(); };
     const br=$('instBrush'); if(br) br.oninput=e=>{ Q.install.brush=Math.max(0,Number(e.target.value)||0); renderSummary(); };
     const bk=$('instBrk'); if(bk) bk.onchange=e=>{ Q.install.brackets=e.target.checked?1:0; renderSummary(); }; const bq=$('instBrkQ'); if(bq) bq.oninput=e=>{ const v=e.target.value.trim(); Q.install.brkQty=v===''?null:Math.max(0,Math.floor(Number(v)||0)); renderSummary(); }; }
