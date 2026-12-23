@@ -580,7 +580,7 @@ function renderSummary(){
   const c=compute(Q), finalTouched=(Q.final!=null&&Q.final!=='')||(Q.discPct!=null&&Q.discPct!==''), eqPct=c.total>0?(1-c.final/c.total)*100:0;
   const mcls=c.margin>=S.minMargin?'ok':c.margin>=S.minMargin*0.6?'warn':'bad';
   renderInstBreak(c);
-  $('summary').innerHTML=`<h2>Price summary <span class="r">${esc(Q.cfg)} · ${c.channels} speakers</span></h2>${staffOver(c)?`<div style="background:#fdecea;color:#a1261b;padding:8px 10px;border-radius:6px;margin:6px 0"><b>Discount is more than 10% off the sale price.</b> The lowest price you can give is ${money(Math.round(staffBase(c)*0.9))}. Check with Santosh.</div>`:''}${staffBanner(Q,c)}
+  $('summary').innerHTML=`<h2>Price summary <span class="r">${esc(Q.cfg)} · ${c.channels} speakers</span></h2>${staffOver(c)?`<div style="background:#fdecea;color:#a1261b;padding:8px 10px;border-radius:6px;margin:6px 0"><b>Discount is more than 10% off the sale price.</b> The lowest price you can give is ${money(Math.round(staffBase(c)*0.9))}. Check with Santosh.</div>`:''}${staffBanner(Q,c)}${ptLowBanner(c)}
     ${c.rows.map(r=>`<div class="line"><span>${esc(r.key==='speakers'?'Speaker package':r.desc)}</span><span>${money(r.price)}</span></div>`).join('')}
     <div class="line"><b>${esc(S.totalLabel)}</b><b>${money(c.totalPre)}</b></div>${c.promoSave>0.01?`<div class="line" style="color:#e0604f"><span>🏷 ${esc(c.promo)} savings</span><span>−${money(c.promoSave)}</span></div>`:''}${c.totalPre-c.total-c.promoSave>0.01?`<div class="line" style="color:#4caf7a"><span>Item discounts</span><span>−${money(c.totalPre-c.total-c.promoSave)}</span></div>`:''}${c.totalPre-c.total>0.01?`<div class="line"><b>After sale &amp; discounts</b><b>${money(c.total)}</b></div>`:''}
     <label style="margin-top:10px">Discount price inc GST ${finalTouched?'<a href="#" id="resetFinal" style="float:right">use suggested</a>':''}</label>
@@ -881,6 +881,9 @@ async function sendEmail(kind){
 }
 
 // ---------------------------------------------------------------- quotes list
+function ptLowFloor(){ return Number(S.staffMinMargin)||25; }
+function ptLowBanner(c){ if(ROLE==='staff'||!c||!(c.final>0)||!(c.cost>0)) return ''; const f=ptLowFloor(); if(c.margin>f) return ''; const at=p=>money(Math.ceil(c.cost/(1-p/100)*1.1/10)*10); return `<div style="background:#a1261b;color:#fff;padding:9px 11px;border-radius:6px;margin:6px 0;font-size:13px">⚠ <b>Low margin: ${c.margin.toFixed(1)}%</b> (alert at ${f}% or below) — profit ${money(c.profit)} on ${money(c.final)}. Price needed for 25%: <b>${at(25)}</b> · 30%: <b>${at(30)}</b> inc GST.</div>`; }
+function ptListMargin(q){ if(ROLE==='staff') return ''; try{ const c=compute(q); if(!(c.final>0)) return ''; const low=c.margin<=ptLowFloor(); return `<div class="sub" style="${low?'color:#c0392b;font-weight:700':''}">${low?'⚠ ':''}margin ${c.margin.toFixed(1)}%</div>`; }catch(e){ return ''; } }
 function renderQuoteList(){
   const s=($('qSearch').value||'').toLowerCase();
   const grp=q=>(q.invoice||['Invoiced','Paid'].includes(q.status))?'inv':q.status==='Lost'?'lost':'q', G=window.QLTAB||'q', nG={q:0,inv:0,lost:0}; QUOTES.forEach(q=>nG[grp(q)]++); nG.appr=QUOTES.filter(q=>q.approval&&q.approval.state==='pending').length;
@@ -888,7 +891,7 @@ function renderQuoteList(){
   const bar=`<div style="display:flex;gap:6px;margin-bottom:12px">${[['q','Quotes'],['inv','Invoices'],['lost','Lost'],['appr','Approvals']].map(([k,l])=>`<button class="btn sm${G===k?'':' sec'}" data-qltab="${k}">${l} (${nG[k]})</button>`).join('')}</div>`;
   $('quoteList').innerHTML=bar+(rows.length?`<table><tr><th>Quote</th><th>Date</th><th>Customer</th><th>System</th><th class="num">Price</th><th>Status</th><th></th></tr>
    ${rows.map(q=>`<tr><td><b>${esc(q.no)}</b>${q.by?`<div class="sub">by ${esc(String(q.by).split('@')[0])}</div>`:''}${q.invoice?`<div class="sub">Invoice #${esc(q.invoice.no)}</div>`:''}</td><td>${esc(q.date)}</td><td>${esc(q.customer.name||'—')}<div class="sub">${esc(q.customer.phone||'')}</div></td>
-     <td>${esc(q.cfg)}<div class="sub">${esc(q.preset||'custom mix')}</div></td><td class="num"><b>${money(q.cache?q.cache.final:0)}</b>${G==='inv'?(()=>{ try{ const c=compute(q); return `<div class="sub">${c.due<=0.005?'paid in full':'owing '+money(c.due)}</div>`; }catch(e){ return ''; } })():''}</td>
+     <td>${esc(q.cfg)}<div class="sub">${esc(q.preset||'custom mix')}</div></td><td class="num"><b>${money(q.cache?q.cache.final:0)}</b>${ptListMargin(q)}${G==='inv'?(()=>{ try{ const c=compute(q); return `<div class="sub">${c.due<=0.005?'paid in full':'owing '+money(c.due)}</div>`; }catch(e){ return ''; } })():''}</td>
      <td><select data-qstatus="${q.id}" style="width:auto">${opts(['Draft','Sent','Accepted','Invoiced','Paid','Lost'].map(x=>[x,x]),q.status)}</select></td>
      <td class="num nowrap"><button class="btn sm" data-qopen="${q.id}">Open</button> <button class="btn sm sec" data-qdup="${q.id}">Duplicate</button> <button class="btn sm danger" data-qdel="${q.id}">✕</button></td></tr>`).join('')}</table>`
    :(G==='inv'?'<div class="muted">No invoices yet. Set a quote status to Invoiced (or create its invoice) and it moves here.</div>':G==='lost'?'<div class="muted">No lost quotes.</div>':'<div class="muted">No open quotes. Build one on the first tab and press Save.</div>'));
