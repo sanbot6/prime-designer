@@ -494,6 +494,9 @@ function compute(q){
   out.deposit=out.dep1; out.balance=out.final-out.dep1;
   const PD=(q.invoice&&q.invoice.paid)||{}; out.paid=(PD.dep1?out.dep1:0)+(PD.dep2?out.dep2:0)+(PD.bal?out.bal:0); out.extraPaid=((q.invoice&&q.invoice.extra)||[]).reduce((s,x)=>s+(Number(x.amt)||0),0); out.paid=Math.round((out.paid+out.extraPaid)*100)/100; out.due=Math.round((out.final-out.paid)*100)/100; out.balOld=!!termsFor(q).balAfter;   // jobs agreed before 29 Nov: balance after install   // extra = any-amount payments
   out.next=out.full?((!PD.dep1&&out.due>0.005)?['dep1','full payment',out.dep1]:null):!PD.dep1?['dep1',`${PS[0]}% deposit`,out.dep1]:!PD.dep2?['dep2',`${PS[1]}% pre-installation payment`,out.dep2]:!PD.bal?['bal',`${PS[2]}% balance`,out.bal]:null;
+  out.plan=null; if(q.payPlan==='plan60'&&!out.full){ const n=Number(q.planN)===4?4:2, gap=n===2?30:14, st=q.planStart||q.date, base=Math.floor(out.bal/n*100)/100, sch=[]; for(let k=1;k<=n;k++) sch.push({k:'i'+k,label:`Instalment ${k} of ${n}`,date:addDays(st,gap*k),amt:k<n?base:Math.round((out.bal-base*(n-1))*100)/100}); out.plan={n,start:new Date(st),est:!q.planStart,sch,end:addDays(st,gap*n)};   // 60-day interest-free plan: 30% deposit, 20% before install, balance in instalments after install
+    out.paid=Math.round(((PD.dep1?out.dep1:0)+(PD.dep2?out.dep2:0)+sch.reduce((s,x)=>s+(PD[x.k]?x.amt:0),0)+out.extraPaid)*100)/100; out.due=Math.round((out.final-out.paid)*100)/100;
+    out.next=!PD.dep1?['dep1',`${PS[0]}% deposit`,out.dep1]:!PD.dep2?['dep2',`${PS[1]}% pre-installation payment`,out.dep2]:(()=>{ const x=sch.find(x=>!PD[x.k]); return x?[x.k,`${x.label} (due ${dstr(x.date)})`,x.amt]:null; })(); }
   return out;
 }
 
@@ -513,7 +516,7 @@ function renderEditor(){
       <div><label>Site address</label><input data-f="customer.address" value="${esc(q.customer.address)}"></div>
       <div><label>Quote date</label><input type="date" data-f="date" value="${esc(q.date)}"></div>
       <div><label>Valid for (days)</label><input type="number" data-f="validDays" value="${esc(q.validDays)}"></div>
-      <div><label>Payment terms</label><select id="payPlan">${opts([['split',`${(S.pay||[30,20,50]).join(' / ')} (deposit, before install, install day)`],['full','100%, pay in full']],((q.invoice&&q.invoice.pay&&q.invoice.pay[0]>=100)||q.payPlan==='full')?'full':'split')}</select></div>
+      <div><label>Payment terms</label><select id="payPlan">${opts([['split',`${(S.pay||[30,20,50]).join(' / ')} (deposit, before install, install day)`],['full','100%, pay in full'],['plan60',`60-day interest-free plan (${(S.pay||[30,20,50])[0]}% deposit, ${(S.pay||[30,20,50])[1]}% before install, rest in instalments)`]],((q.invoice&&q.invoice.pay&&q.invoice.pay[0]>=100)||q.payPlan==='full')?'full':q.payPlan==='plan60'?'plan60':'split')}</select></div>${q.payPlan==='plan60'?`<div><label>Plan instalments</label><select data-f="planN">${opts([['2','2 payments — day 30 and day 60 after install'],['4','4 fortnightly — day 14, 28, 42, 56']],String(Number(q.planN)===4?4:2))}</select></div><div><label title="Instalment dates count from this day. Leave blank until the date is booked.">Installation date (plan starts)</label><input type="date" data-f="planStart" value="${esc(q.planStart||'')}"></div>`:''}
     </div>
     ${PKGS.length?`<div class="row"><div><label>Start from a saved package</label><select id="pkgPick">${opts(pkgOpts,'','— choose —')}</select></div><div></div></div>`:''}
   </div>
@@ -616,7 +619,7 @@ function setPath(obj,path,val){ const k=path.split('.'); let o=obj; while(k.leng
 function bindEditor(){
   const ed=$('editor');
   ed.querySelectorAll('[data-f]').forEach(el=>el.addEventListener('input',()=>{ setPath(Q,el.dataset.f, el.type==='number'?Number(el.value):el.value); renderSummary(); }));
-  { const pp=$('payPlan'); if(pp) pp.onchange=e=>{ const v=e.target.value, P0=(Q.invoice&&Q.invoice.paid)||{}; if(Q.invoice&&v==='full'&&(P0.dep2||P0.bal)){ toast('Untick the instalment payments first'); e.target.value='split'; return; } Q.payPlan=v; if(Q.invoice) Q.invoice.pay=(v==='full'?[100,0,0]:(S.pay||[30,20,50])).slice(); renderSummary(); toast(v==='full'?'Payment terms: 100% in full':'Payment terms: '+(S.pay||[30,20,50]).join(' / ')); }; }
+  { const pp=$('payPlan'); if(pp) pp.onchange=e=>{ const v=e.target.value, P0=(Q.invoice&&Q.invoice.paid)||{}; if(Q.invoice&&v==='full'&&(P0.dep2||P0.bal)){ toast('Untick the instalment payments first'); e.target.value='split'; return; } Q.payPlan=v; if(Q.invoice) Q.invoice.pay=(v==='full'?[100,0,0]:(S.pay||[30,20,50])).slice(); renderEditor(); renderSummary(); toast(v==='full'?'Payment terms: 100% in full':'Payment terms: '+(S.pay||[30,20,50]).join(' / ')); }; }
   $('cfgPick').onchange=e=>{ Q.cfg=e.target.value; Object.values(Q.slots||{}).forEach(o=>{ if(o) delete o.n; }); const i=PRESETS.findIndex(p=>p.name===Q.preset); if(i>=0) applyPreset(Q,i); renderEditor(); };
   const setN=(r,n)=>{ Q.slots[r]=Object.assign(Q.slots[r]||{id:'',disc:0},{n:Math.max(0,Math.min(16,n))}); renderEditor(); };
   ed.querySelectorAll('[data-qm]').forEach(b=>b.onclick=()=>{ const r=b.dataset.qm, sl=slotsFor(Q.cfg).find(x=>x.role===r); setN(r,slotN(Q,sl)-1); });
@@ -827,6 +830,30 @@ function buildPdf(kind){
   let y=44;
   const box=(x,yy,w,h,fill)=>{ if(fill){ doc.setFillColor(...fill); doc.rect(x,yy,w,h,'F'); } doc.setDrawColor(40); doc.setLineWidth(0.25); doc.rect(x,yy,w,h); };
   const pageBreak=(need)=>{ if(y+need>282){ doc.addPage(); y=16; return true; } return false; };
+  const planPage=()=>{ if(!c.plan) return; const P=c.plan; doc.addPage(); y=16;
+    font('bold',14,INK); T('60-Day Interest-Free Payment Plan Agreement',M,y+2); y+=8;
+    font('normal',8.5,MUT); T(clean(`Between ${S.company} (ABN ${S.abn}) and the customer named below  ·  Reference: ${q.no}${q.invoice?'  ·  Invoice '+q.invoice.no:''}`),M,y); y+=6;
+    font('normal',9,INK); const cl=doc.splitTextToSize(clean('Customer: '+[q.customer.name||'________________________',q.customer.address||'',q.customer.phone||'',q.customer.email||''].filter(Boolean).join('  ·  ')),182); T(cl,M,y); y+=cl.length*4.2+1;
+    T(clean(`Installation date: ${dstr(P.start)}${P.est?' (to be confirmed - instalment dates count from the actual installation day)':''}`),M,y); y+=6;
+    font('bold',9.5,INK); T('Payment schedule - no interest, no fees',M,y); y+=2;
+    const rows=[[`${c.pay[0]}% deposit`,'On acceptance',c.dep1],[`${c.pay[1]}% before installation`,'Before installation day',c.dep2]].concat(P.sch.map(x=>[x.label,'Due '+dstr(x.date),x.amt]));
+    rows.forEach(r=>{ box(M,y,182,6.2); font('normal',9,INK); T(clean(r[0]),M+2,y+4.3); T(clean(r[1]),M+92,y+4.3); T(money(r[2],r[2]%1!==0),M+180,y+4.3,{align:'right'}); y+=6.2; });
+    box(M,y,182,6.4,LG); font('bold',9,INK); T('Total (inc GST)',M+2,y+4.4); T(money(c.final,c.final%1!==0),M+180,y+4.4,{align:'right'}); y+=10;
+    const CL=[
+      `This is an interest-free payment plan. No interest, fees or charges are payable for paying by instalments. The plan ends no later than 60 days after the installation date (last instalment due ${dstr(P.end)}).`,
+      `The ${c.pay[2]}% balance is paid by the instalments above instead of on the installation day. All other terms of quote ${q.no}${q.invoice?' and invoice '+q.invoice.no:''}, including the Terms & Conditions, continue to apply.`,
+      `Ownership: all equipment and materials supplied remain the property of ${S.company} until the full price has been paid. Until then you must not sell, lend, remove from the premises, or give any interest in them to anyone else, and you must keep them insured and in good condition. Risk in the equipment passes to you on delivery.`,
+      `Late payment: if an instalment is more than 7 days overdue we will notify you in writing. If it is still unpaid 14 days after that notice, the whole unpaid balance becomes due and payable immediately.`,
+      `Recovery of equipment: if the balance is not paid as required by clause 4, you agree that we may, after giving you reasonable notice and at a reasonable time, enter the premises to remove equipment that can be removed without damaging the property. Amounts you have paid will be applied to work done and to any loss in value of the returned equipment, and any excess will be refunded to you.`,
+      `Collection costs: you agree to pay the reasonable costs we incur in recovering overdue amounts, including debt collection and legal costs.`,
+      `Security interest: you acknowledge that our ownership under clause 3 is a security interest that we may register on the Personal Property Securities Register (PPSR). To the extent the law allows, you waive your right to receive a verification statement of that registration.`,
+      `Your details: you confirm the details above are correct, will show photo ID on request, and will tell us within 7 days if your address, phone or email changes before the plan is paid.`,
+      `Early payment: you may pay all or part of the balance early at any time, at no charge.`,
+      `This agreement is governed by the laws of Victoria. Nothing in it limits your rights under the Australian Consumer Law. Signing electronically, or confirming acceptance in writing by email or message, has the same effect as signing on paper.`];
+    font('normal',8.4,INK); CL.forEach((s,i)=>{ const l=doc.splitTextToSize(`${i+1}. ${clean(s)}`,182); pageBreak(l.length*3.55+2); T(l,M,y); y+=l.length*3.55+1.3; });
+    y+=5; pageBreak(42);
+    const sig=(x,who)=>{ font('bold',9,INK); T(who,x,y); font('normal',8.5,INK); ['Name','Signature','Date'].forEach((f,i)=>{ T(f+':',x,y+8+i*9); doc.setDrawColor(90); doc.setLineWidth(0.2); doc.line(x+18,y+8+i*9,x+86,y+8+i*9); }); };
+    sig(M,'Customer'); sig(M+96,`For ${clean(S.company)}`); y+=38; };
   if(kind==='quote'){
     font('bold',18,INK); T('QUOTATION',M,y+2); font('normal',9,MUT);
     const valid=validUntil(q,c);
@@ -886,7 +913,7 @@ function buildPdf(kind){
       font('bold',8,INK); const hl=doc.splitTextToSize(clean(head),180); font('normal',7.6,INK); const il=items.map(s=>doc.splitTextToSize(s,180)); const bh=4+hl.length*3.6+il.reduce((a,l)=>a+l.length*3.25,0)+2;
       pageBreak(bh+12); font('bold',9,INK); T('Payment, lay-by & installation terms',M,y+1); y+=3; doc.setDrawColor(60,60,60); doc.setLineWidth(0.3); doc.rect(M,y,186,bh); y+=4.2;
       font('bold',8,INK); T(hl,M+3,y); y+=hl.length*3.6+0.4; font('normal',7.6,INK); il.forEach(l=>{ T(l,M+3,y); y+=l.length*3.25; }); y+=4; }
-    const tt=doc.splitTextToSize('Terms & Conditions: '+clean(TS.terms),182); font('normal',7,MUT); pageBreak(tt.length*3+8); T(tt,M,y); y+=tt.length*3+3;
+    const tt=doc.splitTextToSize('Terms & Conditions: '+clean(TS.terms),182); font('normal',7,MUT); pageBreak(tt.length*3+8); T(tt,M,y); y+=tt.length*3+3; planPage();
   } else {
     // ---------------- TAX INVOICE (mirrors the existing Prime Theatres invoice)
     const inv=q.invoice||{no:'—',date:q.date}, due=addDays(inv.date,S.dueDays||45);
@@ -933,7 +960,7 @@ function buildPdf(kind){
       font('bold',8,INK); T(hl,M+3,y); y+=hl.length*3.6+0.4; font('normal',7.6,INK); il.forEach(l=>{ T(l,M+3,y); y+=l.length*3.25; }); y+=4; }
     font('bold',8,INK); const tt=doc.splitTextToSize('Terms & Conditions: '+clean(TS.terms),182); pageBreak(tt.length*3.4+12); T(tt,M,y); y+=tt.length*3.4+2;
     font('bold',9.5,INK); T('Thank you for your business!',M,y+2); y+=6;
-    try{ if(y<258) doc.addImage(LOGO,'PNG',W/2-14,y+2,28,14.8); }catch(e){}
+    try{ if(y<258) doc.addImage(LOGO,'PNG',W/2-14,y+2,28,14.8); }catch(e){} planPage();
   }
   // footer on every page
   const n=doc.getNumberOfPages();
@@ -963,7 +990,7 @@ function invoicePanel(c){ const I=Q.invoice, P=I.paid||{}, due=addDays(I.date,S.
   return `<div style="margin-top:12px;border:1px solid #d4a64a55;border-radius:10px;padding:10px 12px;background:#d4a64a0d">
     <div class="line"><b>🧾 Tax invoice #${esc(I.no)}</b><span class="muted">issued ${dstr(new Date(I.date))} · due ${dstr(due)}</span></div>
     <div class="muted" style="margin:2px 0 4px">Tick each payment when it lands in the bank:</div>
-    ${st.map(([k,l,v])=>`<div class="line"><label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" data-paid="${k}"${P[k]?' checked':''}> ${l}</label><span>${money(v)}${P[k]?` <input type="date" data-paiddate="${k}" value="${P[k]}" style="width:auto;padding:1px 4px;font-size:11px">`:''}</span></div>`).join('')}
+    ${(c.plan?st.filter(x=>x[0]!=='bal').concat(c.plan.sch.map(x=>[x.k,`${x.label} — due ${dstr(x.date)}`,x.amt])):st).map(([k,l,v])=>`<div class="line"><label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" data-paid="${k}"${P[k]?' checked':''}> ${l}</label><span>${money(v)}${P[k]?` <input type="date" data-paiddate="${k}" value="${P[k]}" style="width:auto;padding:1px 4px;font-size:11px">`:''}</span></div>`).join('')}
     <div class="muted" style="margin:8px 0 4px">Other payments — any amount (part payments, extras):</div>
     ${(I.extra||[]).map((x,i)=>`<div class="line"><span>💵 ${dstr(new Date(x.date))}${x.note?' · '+esc(x.note):''}</span><span>${money(Number(x.amt)||0,(Number(x.amt)||0)%1!==0)} <button class="btn sm sec" data-xpaydel="${i}" title="Remove this payment" style="padding:1px 7px">✕</button></span></div>`).join('')}
     <div class="line" style="gap:6px;flex-wrap:wrap"><input type="number" step="0.01" min="0" id="xpAmt" placeholder="$ amount paid" style="width:130px"><input type="date" id="xpDate" value="${new Date().toISOString().slice(0,10)}" style="width:auto"><input id="xpNote" placeholder="note (optional)" style="flex:1;min-width:110px"><button class="btn sm" id="xpAdd">＋ Record payment</button></div>
