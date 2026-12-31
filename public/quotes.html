@@ -945,7 +945,7 @@ function buildPdf(kind){
     const inv=q.invoice||{no:'—',date:q.date}, due=addDays(inv.date,S.dueDays||45);
     box(M,y,52,20); box(M+52,y,40,20); box(M+92,y,50,20); box(M+142,y,40,20);
     font('bold',9,INK); T('Billed To,',M+2,y+5); font('normal',9,[40,80,170]); T(doc.splitTextToSize(clean([q.customer.name||'—',q.customer.address].filter(Boolean).join(', ')),48).slice(0,3),M+2,y+9.5);
-    font('bold',8.5,INK); T('Date of Issue',M+54,y+5); font('normal',8.5,INK); T(dstr(new Date(inv.date)),M+54,y+9); font('bold',8.5,INK); T('Due Date',M+54,y+13.5); font('normal',8.5,INK); T(dstr(due),M+54,y+17.5);
+    font('bold',8.5,INK); T('Date of Issue',M+54,y+5); font('normal',8.5,INK); T(dstr(new Date(inv.date)),M+54,y+9); font('bold',8.5,INK); if(c.plan){ T('Payment plan',M+54,y+13.5); font('normal',8.5,INK); T('See schedule',M+54,y+17.5); } else { T('Due Date',M+54,y+13.5); font('normal',8.5,INK); T(dstr(due),M+54,y+17.5); }   // plan invoices: no single due date
     font('normal',9,INK); T(`Tax Invoice no — ${inv.no}`,M+94,y+5);
     font('bold',9,INK); T(c.due<=0?'PAID IN FULL':'Amount Due',M+144,y+5); font('bold',11,c.due<=0?[47,143,91]:INK); T(money(Math.max(0,c.due)),M+144,y+13);
     y+=20;
@@ -1014,7 +1014,7 @@ function waNumber(p){ let d=String(p||'').replace(/[^\d+]/g,''); if(d.startsWith
 function invoicePanel(c){ const I=Q.invoice, P=I.paid||{}, due=addDays(I.date,S.dueDays||45);
   const st=(c.full?a=>a.slice(0,1):a=>a)([['dep1',(c.full?'Full payment':`${c.pay[0]}% deposit`),c.dep1],['dep2',`${c.pay[1]}% before installation`,c.dep2],['bal',`${c.pay[2]}% balance ${c.balOld?'after installation':'on installation day (before work starts)'}`,c.bal]]);
   return `<div style="margin-top:12px;border:1px solid #d4a64a55;border-radius:10px;padding:10px 12px;background:#d4a64a0d">
-    <div class="line"><b>🧾 Tax invoice #${esc(I.no)}</b><span class="muted">issued ${dstr(new Date(I.date))} · due ${dstr(due)}</span></div>
+    <div class="line"><b>🧾 Tax invoice #${esc(I.no)}</b><span class="muted">issued ${dstr(new Date(I.date))} · ${c.plan?'60-day payment plan':'due '+dstr(due)}</span></div>
     <div class="muted" style="margin:2px 0 4px">Tick each payment when it lands in the bank:</div>
     ${(c.plan?st.filter(x=>x[0]!=='bal'&&!(x[0]==='dep2'&&!(c.dep2>0))).concat(c.plan.sch.map(x=>[x.k,`${x.label} — due ${dstr(x.date)}`,x.amt])):st).map(([k,l,v])=>`<div class="line"><label style="cursor:pointer;display:flex;gap:6px;align-items:center"><input type="checkbox" data-paid="${k}"${P[k]?' checked':''}> ${l}</label><span>${money(v)}${P[k]?` <input type="date" data-paiddate="${k}" value="${P[k]}" style="width:auto;padding:1px 4px;font-size:11px">`:''}</span></div>`).join('')}
     <div class="muted" style="margin:8px 0 4px">Other payments — any amount (part payments, extras):</div>
