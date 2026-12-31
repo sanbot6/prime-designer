@@ -643,8 +643,8 @@ function setPath(obj,path,val){ const k=path.split('.'); let o=obj; while(k.leng
 function bindEditor(){
   const ed=$('editor');
   ed.querySelectorAll('[data-f]').forEach(el=>el.addEventListener('input',()=>{ setPath(Q,el.dataset.f, el.type==='number'?Number(el.value):el.value); renderSummary(); }));
-  { ['planD1','planD2'].forEach(id=>{ const el=$(id); if(el) el.onchange=e=>{ const s=(Q.invoice&&Q.invoice.date)||Q.date, v=e.target.value; if(v&&new Date(v)>addDays(s,60)){ toast('Plan dates must be within 60 days of the invoice date',true); e.target.value=Q[id]||''; return; } Q[id]=v||null; renderSummary(); }; }); }
-  { const pp=$('payPlan'); if(pp) pp.onchange=e=>{ const v=e.target.value, P0=(Q.invoice&&Q.invoice.paid)||{}; if(Q.invoice&&v==='full'&&(P0.dep2||P0.bal)){ toast('Untick the instalment payments first'); e.target.value='split'; return; } if(v==='plan60'&&!Q.planD1&&!Q.planD2){ const s=(Q.invoice&&Q.invoice.date)||Q.date; Q.planD1=addDays(s,30).toISOString().slice(0,10); Q.planD2=addDays(s,60).toISOString().slice(0,10); } Q.payPlan=v; if(Q.invoice) Q.invoice.pay=(v==='full'?[100,0,0]:(S.pay||[30,20,50])).slice(); renderEditor(); renderSummary(); toast(v==='full'?'Payment terms: 100% in full':'Payment terms: '+(S.pay||[30,20,50]).join(' / ')); }; }
+  { ['planD1','planD2'].forEach(id=>{ const el=$(id); if(el) el.onchange=e=>{ const s=(Q.invoice&&Q.invoice.date)||Q.date, v=e.target.value; if(v&&new Date(v)>addDays(s,60)){ toast('Plan dates must be within 60 days of the invoice date',true); e.target.value=Q[id]||''; return; } Q[id]=v||null; Q.planAuto=false; renderSummary(); }; }); }
+  { const pp=$('payPlan'); if(pp) pp.onchange=e=>{ const v=e.target.value, P0=(Q.invoice&&Q.invoice.paid)||{}; if(Q.invoice&&v==='full'&&(P0.dep2||P0.bal)){ toast('Untick the instalment payments first'); e.target.value='split'; return; } if(v==='plan60'&&!Q.planD1&&!Q.planD2){ const s=(Q.invoice&&Q.invoice.date)||Q.date; Q.planD1=addDays(s,30).toISOString().slice(0,10); Q.planD2=addDays(s,60).toISOString().slice(0,10); Q.planAuto=true; } Q.payPlan=v; if(Q.invoice) Q.invoice.pay=(v==='full'?[100,0,0]:(S.pay||[30,20,50])).slice(); renderEditor(); renderSummary(); toast(v==='full'?'Payment terms: 100% in full':'Payment terms: '+(S.pay||[30,20,50]).join(' / ')); }; }
   $('cfgPick').onchange=e=>{ Q.cfg=e.target.value; Object.values(Q.slots||{}).forEach(o=>{ if(o) delete o.n; }); const i=PRESETS.findIndex(p=>p.name===Q.preset); if(i>=0) applyPreset(Q,i); renderEditor(); };
   const setN=(r,n)=>{ Q.slots[r]=Object.assign(Q.slots[r]||{id:'',disc:0},{n:Math.max(0,Math.min(16,n))}); renderEditor(); };
   ed.querySelectorAll('[data-qm]').forEach(b=>b.onclick=()=>{ const r=b.dataset.qm, sl=slotsFor(Q.cfg).find(x=>x.role===r); setN(r,slotN(Q,sl)-1); });
@@ -836,7 +836,7 @@ function saveQuote(){
 function ensureInvoice(){
   if(Q.invoice) return;
   { const sb=staffBlock(Q,compute(Q)); if(sb){ toast(sb); throw new Error('staff block'); } }
-  Q.invoice={no:S.nextInvoice,date:new Date().toISOString().slice(0,10),pay:(Q.payPlan==='full'?[100,0,0]:(S.pay||[30,20,50])).slice(),paid:{}}; S.nextInvoice++; save('settings',S); Q.status='Invoiced'; snapTerms(Q);
+  Q.invoice={no:S.nextInvoice,date:new Date().toISOString().slice(0,10),pay:(Q.payPlan==='full'?[100,0,0]:(S.pay||[30,20,50])).slice(),paid:{}}; S.nextInvoice++; save('settings',S); Q.status='Invoiced'; snapTerms(Q); if(Q.payPlan==='plan60'&&(Q.planAuto||(!Q.planD1&&!Q.planD2))){ Q.planD1=addDays(Q.invoice.date,30).toISOString().slice(0,10); Q.planD2=addDays(Q.invoice.date,60).toISOString().slice(0,10); Q.planAuto=true; }   // plan dates restart from the invoice date
 }
 
 // ---------------------------------------------------------------- PDFs (jsPDF, hand-drawn tables)
